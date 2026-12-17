@@ -15,6 +15,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests"
   },
-  "dependencies": { "@husk-ai/core": "0.2.0", "fflate": "^0.8.2", "proper-lockfile": "^4.1.2" },
+  "dependencies": { "@husk-ai/core": "0.2.0", "fflate": "^0.8.4", "proper-lockfile": "^4.1.2" },
   "devDependencies": { "@types/proper-lockfile": "^4.1.4" }
 }
