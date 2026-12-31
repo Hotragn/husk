@@ -128,6 +128,9 @@ export function Mdx({ source }: { source: string }) {
       components={components}
       options={{
         parseFrontmatter: true,
+        // next-mdx-remote 6 strips every {`...`} by default, which left the
+        // <Terminal> examples blank. The content is ours, in this repo.
+        blockJS: false,
         mdxOptions: {
           remarkPlugins: [remarkGfm],
           // The plugin tuple types from unified do not narrow through a
