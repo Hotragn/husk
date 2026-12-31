@@ -41,8 +41,8 @@ jobs:
           FILM_OUT: ${{ runner.temp }}/film
         with:
           script: |
-            const { live } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/film-live.mjs`);
-            await live({ github, core });
+            const { again } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/film-live.mjs`);
+            await again({ core });
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -10,7 +10,7 @@
  * Runs inside actions/github-script, which has the key artifacts need.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -157,11 +157,11 @@ export async function live({ github, core }) {
   cam.stop();
 
   // What the person sees, with the finished work on the computer: the console's page, then the desktop app's window.
-  try { await after(container); } catch (err) { core.warning(`after: ${err.stack}`); }
+  try { await after(chat); } catch (err) { core.warning(`after: ${err.stack}`); }
   chat.child.kill();
 }
 
-async function after() {
+async function after(chat) {
   const rec = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8'));
   const { chromium } = await import('playwright-core');
   const chrome = await chromium.launch({ channel: 'chrome' });
@@ -181,8 +181,33 @@ async function after() {
   const app = spawn(join(root, 'apps/desktop/node_modules/.bin/electron'), ['--force-device-scale-factor=2', join(root, 'apps/desktop')], { env: { ...env, DISPLAY: display, HUSK_DESKTOP_SMOKE: 'live', HUSK_DESKTOP_SHOTS: out, ELECTRON_DISABLE_SANDBOX: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
   let said = '';
   app.stdout.on('data', (c) => { said += c; process.stdout.write(c); });
-  const gone = new Promise((r) => app.on('exit', r));
-  await Promise.race([gone, sleep(90_000)]);
+  // The app opens the window when it hears a chat's call, so the chat keeps looking at its page.
+  let over = false;
+  app.on('exit', () => { over = true; });
+  for (const end = Date.now() + 120_000; !over && Date.now() < end; await sleep(1500)) await chat.call('browser_snapshot', {});
   app.kill();
   for (const h of helpers) h.kill();
+}
+
+/** The finished game again, on a new computer, played to the end by a script: only for the picture of the window. */
+export async function again({ core }) {
+  const chat = husk();
+  await chat.open();
+  const call = async (tool, args) => { const r = await chat.call(tool, args); const said = (r.content ?? []).map((c) => c.text ?? '').join('\n'); if (r.isError) throw new Error(`${tool}: ${said}`); return said; };
+  const here = join(root, 'scripts/film/shoal-mates');
+  for (const f of readdirSync(here)) await call('shell', { command: `mkdir -p /work/shoal-mates && echo ${readFileSync(join(here, f)).toString('base64')} | base64 -d > /work/shoal-mates/${f}` });
+  await call('shell', { command: 'cd /work/shoal-mates && (nohup python3 -m http.server 8000 >/tmp/server.log 2>&1 &) ; sleep 1; ls' });
+  await call('browser_goto', { url: 'http://localhost:8000/' });
+  const refs = [...(await call('browser_snapshot', {})).matchAll(/(e\d+)\s+button "Card (\d+),/g)].map((m) => m[1]);
+  const pick = async (i) => new RegExp(`"Card ${i + 1}, (?!face down)([a-z]+)`).exec(await call('browser_click', { ref: refs[i] }))?.[1];
+  const seen = new Map();
+  for (let i = 0; i < refs.length; i++) seen.set(i, await pick(i));
+  await sleep(1500);
+  for (const [i, animal] of seen) for (const [j, other] of seen) if (i < j && animal === other) { await pick(i); await pick(j); await sleep(300); }
+  await sleep(2500);
+  const end = await call('browser_snapshot', {});
+  core.info(end);
+  if (!/You found them all/.test(end)) throw new Error('the game is not finished');
+  await after(chat);
+  chat.child.kill();
 }

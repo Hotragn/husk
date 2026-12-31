@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoal Mates</title>
+<meta name="description" content="Turn over two cards at a time and find the six pairs of sea animals.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 16c5-10 16-11 21-2l7-6v16l-7-6C18 27 7 26 2 16z' fill='%23dd4a33'/%3E%3Ccircle cx='10' cy='14' r='2' fill='%23fffaf0'/%3E%3C/svg%3E">
+<style>
+@font-face {
+  font-family: 'Young Serif';
+  src: url(young-serif.woff2) format('woff2');
+  font-display: swap;
+}
+
+:root {
+  --ink: #17384a;
+  --paper: #fffaf0;
+  --sky: #fde4d6;
+  --coral: #dd4a33;
+  --columns: 4;
+  --rows: 3;
+  --shape: 1.2;
+  --gap: 1rem;
+  --wide: calc((100vw - 2rem - (var(--columns) - 1) * var(--gap)) / var(--columns));
+  --tall: calc((100svh - 12.9rem - (var(--rows) - 1) * var(--gap)) / var(--rows) * var(--shape));
+  --card: max(5.5rem, min(var(--wide), var(--tall)));
+  --table: calc(var(--card) * var(--columns) + var(--gap) * (var(--columns) - 1));
+}
+@media (max-width: 40rem) {
+  :root { --columns: 3; --rows: 4; --shape: 1; --gap: .6rem; }
+}
+
+* { box-sizing: border-box; margin: 0; }
+body {
+  min-height: 100svh;
+  font: 1.25rem/1.3 'Young Serif', Georgia, serif;
+  color: var(--ink);
+  background: var(--sky);
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+/* Above the water: the name, what just happened, and a boat that sails as you find pairs. */
+header {
+  width: var(--table);
+  margin: auto;
+  padding-top: 1.4rem;
+}
+.words { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1.5rem; }
+h1 { font-size: 2.75rem; font-weight: 400; line-height: 1; letter-spacing: -.01em; }
+#say { flex: 1; text-align: right; }
+#again {
+  font: inherit;
+  color: var(--paper);
+  background: var(--coral);
+  border: 0;
+  border-radius: .5rem;
+  padding: .5rem .95rem .6rem;
+  cursor: pointer;
+}
+#again:hover { background: #b23423; }
+.lane { height: 4rem; position: relative; }
+.lane svg { position: absolute; bottom: .15rem; }
+.boat {
+  width: 4rem;
+  left: calc((100% - 9.5rem) * var(--way, 0));
+  transition: left 1.1s cubic-bezier(.45, 0, .3, 1);
+}
+.island { width: 5.4rem; right: 0; }
+
+/* Under the water: the cards. */
+main {
+  position: relative;
+  background: linear-gradient(#7cc0b6, #2f7f86);
+  padding: 2.1rem 1rem 1.5rem;
+}
+main::before {
+  content: '';
+  position: absolute;
+  inset: -.7rem 0 auto;
+  height: .75rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 12'%3E%3Cpath d='M0 6q15-10 30 0t30 0v6H0z' fill='%237cc0b6'/%3E%3C/svg%3E") 0 0 / 60px 12px;
+}
+#table {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--card));
+  gap: var(--gap);
+  justify-content: center;
+}
+
+.card {
+  width: var(--card);
+  height: calc(var(--card) / var(--shape));
+  padding: 0;
+  border: 0;
+  border-radius: .8rem;
+  background: none;
+  perspective: 60rem;
+  cursor: pointer;
+  position: relative;
+}
+.card .sides {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform .4s cubic-bezier(.4, 0, .2, 1.2);
+}
+.card.up .sides { transform: rotateY(180deg); }
+.card .side {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border: .5rem solid var(--paper);
+  border-radius: .8rem;
+  background: var(--paper);
+  backface-visibility: hidden;
+  box-shadow: 0 .25rem 0 #17384a40;
+}
+.card .front { transform: rotateY(180deg); background: var(--panel); }
+.card svg { display: block; width: 100%; height: 100%; }
+.card .back svg, .card .front svg { border-radius: .3rem; }
+.card:focus-visible, #again:focus-visible { outline: .25rem solid var(--ink); outline-offset: .2rem; }
+@media (hover: hover) {
+  .card:not(.up):hover .sides { transform: translateY(-.3rem) rotateY(14deg); }
+}
+
+/* A pair: both cards jump and let go of a few bubbles. */
+.card.found { cursor: default; animation: jump .5s .3s; }
+@keyframes jump { 40% { transform: scale(1.07) rotate(-1.500deg); } }
+.bubbles { position: absolute; inset: 0; pointer-events: none; }
+.bubbles i {
+  position: absolute;
+  bottom: 30%;
+  left: calc(var(--x) * 1%);
+  width: calc(var(--s) * 1rem);
+  aspect-ratio: 1;
+  border: .16rem solid var(--paper);
+  border-radius: 50%;
+  opacity: 0;
+}
+.found .bubbles i { animation: rise .9s calc(.35s + var(--x) * 3ms) ease-out; }
+@keyframes rise { 15% { opacity: 1; } to { opacity: 0; transform: translateY(-9rem); } }
+
+.over #say { font-size: 1.9rem; }
+@media (max-width: 60rem) {
+  h1 { font-size: 2.1rem; }
+  #say { order: 3; flex-basis: 100%; text-align: left; min-height: 2.6em; }
+  #again { margin-left: auto; }
+}
+@media (max-width: 40rem) {
+  h1 { font-size: 1.85rem; }
+  .words { column-gap: .75rem; }
+  #again { font-size: 1.05rem; }
+  .over #say { font-size: 1.4rem; }
+  .card .side { border-width: .35rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="ring">
+      <circle r="20" fill="#fffaf0"/><circle r="17.500" fill="#1f5166"/>
+      <circle r="13" fill="#fffaf0"/><circle r="10.500" fill="#1f5166"/>
+      <circle r="6" fill="#dd4a33"/>
+    </g>
+    <pattern id="waves" width="40" height="20" patternUnits="userSpaceOnUse">
+      <use href="#ring"/><use href="#ring" x="40"/>
+      <use href="#ring" x="20" y="10"/>
+      <use href="#ring" y="20"/><use href="#ring" x="40" y="20"/>
+      <use href="#ring" x="20" y="30"/>
+      <use href="#ring" y="40"/><use href="#ring" x="40" y="40"/>
+    </pattern>
+  </defs>
+</svg>
+
+<header>
+  <div class="words">
+    <h1>Shoal Mates</h1>
+    <p id="say" role="status"></p>
+    <button id="again">New game</button>
+  </div>
+  <div class="lane" aria-hidden="true">
+    <svg class="island" viewBox="0 0 104 62">
+      <path d="M58 48c-2-14 0-26 7-36" fill="none" stroke="#8a5a3c" stroke-width="5" stroke-linecap="round"/>
+      <path d="M65 12C56 2 44 3 38 12c9-2 18-2 27 0zM65 12c8-11 21-11 28-2-10-1-19-1-28 2zM65 12c-12-1-20 7-20 17 6-8 12-13 20-17zM65 12c12-1 21 6 22 16-7-8-14-13-22-16z" fill="#4d8a5b"/>
+      <path d="M2 62c8-14 26-20 48-20s42 6 52 20z" fill="#f0c98f"/>
+    </svg>
+    <svg class="boat" viewBox="0 0 64 56">
+      <path d="M31 4v36H8z" fill="#fffaf0" stroke="#17384a" stroke-width="2.500" stroke-linejoin="round"/>
+      <path d="M35 12v28h19z" fill="#7cc0b6" stroke="#17384a" stroke-width="2.500" stroke-linejoin="round"/>
+      <path d="M3 42h58l-8 14H11z" fill="#dd4a33"/>
+    </svg>
+  </div>
+</header>
+
+<main>
+  <div id="table" role="group" aria-label="Twelve cards"></div>
+</main>
+
+<script type="module">
+import { deal, isOver, turn, turnBack } from './game.js';
+import { ART } from './animals.js';
+
+const table = document.querySelector('#table');
+const say = document.querySelector('#say');
+const again = document.querySelector('#again');
+const boat = document.querySelector('.boat');
+const a = (animal) => (/^[aeiou]/.test(animal) ? 'an ' : 'a ') + animal;
+let game;
+let timer;
+
+function start() {
+  clearTimeout(timer);
+  game = deal();
+  table.innerHTML = game.cards.map((animal) => `
+    <button class="card">
+      <span class="sides">
+        <span class="side back"><svg viewBox="0 0 120 100" preserveAspectRatio="xMidYMid slice"><path d="M0 0h120v100H0z" fill="url(#waves)"/></svg></span>
+        <span class="side front" style="--panel: ${ART[animal].panel}"><svg viewBox="0 0 120 100">${ART[animal].art}</svg></span>
+      </span>
+      <span class="bubbles"><i style="--x:18;--s:.9"></i><i style="--x:44;--s:.6"></i><i style="--x:66;--s:1.1"></i><i style="--x:82;--s:.7"></i></span>
+    </button>`).join('');
+  again.textContent = 'New game';
+  say.textContent = 'Find the six pairs.';
+  show();
+}
+
+function show() {
+  [...table.children].forEach((card, i) => {
+    const found = game.found.includes(i);
+    const up = found || game.up.includes(i);
+    card.classList.toggle('up', up);
+    card.classList.toggle('found', found);
+    card.setAttribute('aria-label', `Card ${i + 1}, ${up ? game.cards[i] : 'face down'}`);
+  });
+  document.body.classList.toggle('over', isOver(game));
+  boat.style.setProperty('--way', game.found.length / game.cards.length);
+}
+
+function pick(i) {
+  const before = game;
+  game = turn(game, i);
+  if (game === before) return;
+  clearTimeout(timer);
+  const animal = game.cards[i];
+  if (isOver(game)) {
+    say.textContent = `You found them all, in ${game.turns} turns.`;
+    again.textContent = 'Play again';
+  } else if (game.found.length > before.found.length) {
+    say.textContent = `Two ${ART[animal].many}!`;
+  } else if (game.up.length === 2) {
+    say.textContent = `${a(game.cards[game.up[0]])} and ${a(animal)}. Not a pair.`;
+    timer = setTimeout(() => { game = turnBack(game); show(); }, 1000);
+  } else {
+    say.textContent = `${a(animal)}. Where is the other one?`;
+  }
+  say.textContent = say.textContent[0].toUpperCase() + say.textContent.slice(1);
+  show();
+}
+
+table.addEventListener('click', (e) => {
+  const card = e.target.closest('.card');
+  if (card) pick([...table.children].indexOf(card));
+});
+again.addEventListener('click', start);
+start();
+</script>
+</body>
+</html>
