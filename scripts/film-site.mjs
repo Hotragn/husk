@@ -123,7 +123,7 @@ async function main() {
   // 2. The computer's own browser, straight from the browser.
   await t('shell', { command: 'cd /work/moon && nohup python3 -m http.server 8080 >/dev/null 2>&1 & sleep 1; echo ok' });
   const screen = async () => Buffer.from(await api('GET', `/v1/computers/${id}/browser/screenshot`));
-  const wiki = 'https://en.wikipedia.org/wiki/Lunar_phase';
+  const wiki = 'https://en.wikipedia.org/wiki/Lunar_phase?banner=none';
   await t('browser_goto', { url: wiki });
   const shotType = (await screen()).subarray(0, 4).toString('hex');
   console.log('browser screenshot starts', shotType);
@@ -158,11 +158,15 @@ async function main() {
     await sleep(2500);
     const back = page.getByRole('button', { name: /Give back|done/i }).first();
     if (await back.isVisible().catch(() => false)) await back.click();
+    await sleep(900);
+    await page.getByRole('button', { name: /^Yes, hand back/ }).click();
     await sleep(2500);
   });
   take.save();
   await still(undefined, 'after');
   await Promise.race([hand, sleep(5000)]);
+  // A computer still held by the person would refuse everything the desktop film does.
+  for (const h of (await api('GET', '/v1/overview')).handoffs ?? []) console.log('still held:', h.handoffId);
   await page.getByRole('button', { name: 'Switch to light theme' }).click().catch(() => {});
   await sleep(800);
   await still(undefined, 'after-light');
@@ -174,7 +178,7 @@ async function main() {
   await sleep(1500);
   helpers.push(spawn('xcompmgr', ['-d', display], { stdio: 'ignore' }));
   const wall = join(home, 'desk.html');
-  writeFileSync(wall, '<style>body{margin:0;height:100vh;background:#efcbd3}</style>');
+  writeFileSync(wall, '<style>body{margin:0;height:100vh;background:#b4c58b}</style>');
   helpers.push(spawn('google-chrome', ['--no-first-run', '--no-default-browser-check', '--password-store=basic', `--user-data-dir=${join(home, 'p')}`, '--window-position=0,0', '--window-size=1280,800', '--force-device-scale-factor=2', `--app=file://${wall}`], { env: { ...env, DISPLAY: display }, stdio: 'ignore' }));
   await sleep(5000);
   await t('browser_goto', { url: 'http://127.0.0.1:8080/' });
