@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>The Moon in 2027</title>
+<style>
+*{box-sizing:border-box;margin:0}body{background:#1d2b3f;color:#f3e6cf;font:15px Georgia,"DejaVu Serif",serif;padding:34px 44px}
+h1{font-size:60px;font-weight:400;letter-spacing:-.02em;line-height:1}header{display:flex;justify-content:space-between;align-items:end;margin-bottom:24px}
+p{font-size:18px;opacity:.85}.m{display:grid;grid-template-columns:52px repeat(31,1fr);align-items:center;gap:5px;padding:5.5px 0;border-top:1px solid #f3e6cf22}
+.m b{font-weight:400;font-size:17px}svg{width:100%;display:block}.f circle.g{fill:#e9b949}.f{filter:drop-shadow(0 0 7px #e9b94999)}
+</style><header><h1>The Moon in 2027</h1><p id="s"></p></header><main></main>
+<script>
+const D=__DAYS__,F=new Set(__FULL__),M="Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const moon=p=>{const lit=p<.5,k=Math.cos(2*Math.PI*p),r=9;/* the lit half, then the curved edge */
+return `<svg viewBox="-11 -11 22 22"><circle r="${r}" fill="#31435c"/><path class="g" fill="#f3e6cf" d="M0 ${-r}A${r} ${r} 0 0 ${lit?1:0} 0 ${r}A${Math.abs(k)*r} ${r} 0 0 ${(k>0)===lit?0:1} 0 ${-r}"/></svg>`};
+let i=0,h="";for(let m=0;m<12;m++){h+=`<div class="m"><b>${M[m]}</b>`;for(let d=1;d<=new Date(2027,m+1,0).getDate();d++){const k=`2027-${String(m+1).padStart(2,0)}-${String(d).padStart(2,0)}`;
+h+=`<span class="${F.has(k)?"f":""}" title="${k}">${F.has(k)?'<svg viewBox="-11 -11 22 22"><circle class="g" r="9.5"/></svg>':moon(D[i])}</span>`;i++}h+="</div>"}
+document.querySelector("main").innerHTML=h;document.querySelector("#s").textContent=`${F.size} full moons, in gold`;
+</script>
