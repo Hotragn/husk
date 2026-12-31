@@ -1,0 +1,32 @@
+name: release check
+
+# A throwaway branch. It packs the 13 packages, installs them outside the repo the
+# way a stranger would, and drives the installed copies. It publishes nothing.
+
+on:
+  push:
+    branches: ['film/release-check']
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:packages
+      - run: npm run preflight
+        if: always()
+      - run: npm run install-smoke
+        if: always()
