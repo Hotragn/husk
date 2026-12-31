@@ -157,11 +157,11 @@ export async function live({ github, core }) {
   cam.stop();
 
   // What the person sees, with the finished work on the computer: the console's page, then the desktop app's window.
-  try { await after(chat); } catch (err) { core.warning(`after: ${err.stack}`); }
+  try { await after(chat, /cmp_\w+/.exec(JSON.stringify(hello))[0]); } catch (err) { core.warning(`after: ${err.stack}`); }
   chat.child.kill();
 }
 
-async function after(chat) {
+async function after(chat, computer) {
   const rec = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8'));
   const { chromium } = await import('playwright-core');
   const chrome = await chromium.launch({ channel: 'chrome' });
@@ -184,7 +184,7 @@ async function after(chat) {
   // The app opens the window when it hears a chat's call, so the chat keeps looking at its page.
   let over = false;
   app.on('exit', () => { over = true; });
-  for (const end = Date.now() + 120_000; !over && Date.now() < end; await sleep(1500)) await chat.call('browser_snapshot', {});
+  for (const end = Date.now() + 120_000; !over && Date.now() < end; await sleep(1500)) await Promise.race([chat.call('browser_snapshot', { computer }), sleep(4000)]); // the app's test ends by stopping Husk, which leaves a call unanswered
   app.kill();
   for (const h of helpers) h.kill();
 }
@@ -193,7 +193,15 @@ async function after(chat) {
 export async function again({ core }) {
   const chat = husk();
   await chat.open();
-  const call = async (tool, args) => { const r = await chat.call(tool, args); const said = (r.content ?? []).map((c) => c.text ?? '').join('\n'); if (r.isError) throw new Error(`${tool}: ${said}`); return said; };
+  let computer = 'new';
+  const call = async (tool, args) => {
+    const r = await chat.call(tool, { computer, ...args });
+    const said = (r.content ?? []).map((c) => c.text ?? '').join('\n');
+    if (r.isError) throw new Error(`${tool}: ${said}`);
+    if (computer === 'new') computer = /cmp_\w+/.exec(said)[0];
+    return said;
+  };
+  try {
   const here = join(root, 'scripts/film/shoal-mates');
   for (const f of readdirSync(here)) await call('shell', { command: `mkdir -p /work/shoal-mates && echo ${readFileSync(join(here, f)).toString('base64')} | base64 -d > /work/shoal-mates/${f}` });
   await call('shell', { command: 'cd /work/shoal-mates && (nohup python3 -m http.server 8000 >/tmp/server.log 2>&1 &) ; sleep 1; ls' });
@@ -208,6 +216,6 @@ export async function again({ core }) {
   const end = await call('browser_snapshot', {});
   core.info(end);
   if (!/You found them all/.test(end)) throw new Error('the game is not finished');
-  await after(chat);
-  chat.child.kill();
+  await after(chat, computer);
+  } finally { chat.child.kill(); }
 }

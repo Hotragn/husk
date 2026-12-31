@@ -17,7 +17,7 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 20
     env:
       DESK: '3b3c6270501ec7079633220ee9786721'
     steps:
