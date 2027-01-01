@@ -121,13 +121,13 @@ export async function live({ github, core }) {
     return JSON.parse(await r.text());
   };
 
-  // Three chats at once, each its own Husk, the way three Claude Code windows would be.
+  // One chat with its own Husk, the way a Claude Code window would be.
   const log = join(out, 'session.jsonl');
   const note = (o) => appendFileSync(log, `${JSON.stringify(o)}\n`);
   const running = () => spawnSync('docker', ['ps', '--format', '{{.ID}}'], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean);
   const chats = {};
   const hellos = [];
-  for (const name of ['quakes', 'race', 'soup']) {
+  for (const name of ['shop']) {
     const before = running();
     const chat = husk();
     const server = await chat.open();

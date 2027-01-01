@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
-      DESK: '247435ba2f2d96690e3bf6676629eb30'
+      DESK: '1ca1381f993296d5f61a44dd184110e6'
     steps:
       - uses: actions/checkout@v7
         with:
