@@ -1,6 +1,6 @@
 name: film
 
-# Films an AI doing a real job on a Husk computer: scripts/film-live.mjs.
+# An AI does real jobs on a computer from the published Husk: scripts/film-live.mjs.
 # Husk's tools are all it can call, and it can only read this repository.
 
 on:
@@ -17,32 +17,26 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 75
     env:
-      DESK: '3b3c6270501ec7079633220ee9786721'
+      DESK: '247435ba2f2d96690e3bf6676629eb30'
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          sparse-checkout: scripts
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci && npm run build
-      - run: npm i --no-save playwright-core@1.48.2 @actions/artifact
-      - run: npm ci
-        working-directory: apps/desktop
-      - name: Install the virtual screen
-        timeout-minutes: 6
-        run: sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth xcompmgr
+      - run: mkdir "$RUNNER_TEMP/rig" && cp scripts/film-live.mjs "$RUNNER_TEMP/rig/" && cd "$RUNNER_TEMP/rig" && npm init -y >/dev/null && npm i @actions/artifact
       - run: docker pull -q mcr.microsoft.com/playwright:v1.59.1-noble
       - uses: actions/github-script@v8
         env:
           FILM_OUT: ${{ runner.temp }}/film
         with:
           script: |
-            const { again } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/film-live.mjs`);
-            await again({ core });
+            const { live } = await import(`${process.env.RUNNER_TEMP}/rig/film-live.mjs`);
+            await live({ github, core });
       - uses: actions/upload-artifact@v7
         if: always()
         with:

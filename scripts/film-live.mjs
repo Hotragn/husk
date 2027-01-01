@@ -25,7 +25,7 @@ for (const k of Object.keys(env)) if (/TOKEN|SECRET|^ACTIONS_|^INPUT_/.test(k)) 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function husk() {
-  const child = spawn(process.execPath, [join(root, 'packages/mcp/dist/bin.js'), '--provider', 'docker'], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn('npx', ['-y', '@husk-ai/mcp', '--provider', 'docker', '--flavor', 'full'], { env, cwd: home, stdio: ['pipe', 'pipe', 'inherit'] });
   const waiting = new Map();
   let buf = '';
   let next = 1;
@@ -76,7 +76,8 @@ async function look(at) {
 (async () => { for (;;) { const at = port(); if (at) await look(at).catch((e) => console.error('camera', String(e && e.message || e))); await sleep(400); } })();
 `;
 
-function camera(container) {
+function camera(container, chat) {
+  mkdirSync(join(out, 'frames', chat), { recursive: true });
   const cam = spawn('docker', ['exec', '-i', container, 'node', '-e', CAMERA], { stdio: ['pipe', 'pipe', 'pipe'] });
   let buf = '';
   let n = 0;
@@ -86,7 +87,7 @@ function camera(container) {
     buf += c;
     for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
       const f = JSON.parse(buf.slice(0, i));
-      const name = `${String(++n).padStart(5, '0')}.jpg`;
+      const name = `${chat}/${String(++n).padStart(5, '0')}.jpg`;
       writeFileSync(join(out, 'frames', name), Buffer.from(f.data, 'base64'));
       appendFileSync(join(out, 'frames.jsonl'), `${JSON.stringify({ name, t: f.t, w: f.w, h: f.h })}\n`);
     }
@@ -120,16 +121,24 @@ export async function live({ github, core }) {
     return JSON.parse(await r.text());
   };
 
-  const chat = husk();
-  const server = await chat.open();
-  const tools = (await chat.ask('tools/list', {})).result.tools.map((t) => t.name);
-  const hello = await chat.call('shell', { command: 'uname -sr; node -v; python3 --version; id -un; ls -la /work' });
-  const container = spawnSync('docker', ['ps', '--format', '{{.ID}} {{.Names}}'], { encoding: 'utf8' }).stdout.trim().split('\n')[0].split(' ')[0];
-  const cam = camera(container);
+  // Three chats at once, each its own Husk, the way three Claude Code windows would be.
   const log = join(out, 'session.jsonl');
   const note = (o) => appendFileSync(log, `${JSON.stringify(o)}\n`);
-  note({ server, tools, started: Date.now() });
-  await say(0, [{ tool: 'shell', server, tools, ...hello }]);
+  const running = () => spawnSync('docker', ['ps', '--format', '{{.ID}}'], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean);
+  const chats = {};
+  const hellos = [];
+  for (const name of ['quakes', 'race', 'soup']) {
+    const before = running();
+    const chat = husk();
+    const server = await chat.open();
+    const tools = (await chat.ask('tools/list', {})).result.tools.map((t) => t.name);
+    const hello = await chat.call('shell', { command: 'uname -sr; nproc; free -m | head -2; node -v; python3 --version; id -un; ls -la /work' });
+    const container = running().find((id) => !before.includes(id));
+    chats[name] = { ...chat, container, cam: camera(container, name) };
+    note({ chat: name, server, tools, container, started: Date.now() });
+    hellos.push({ tool: name, server, tools, container, ...hello });
+  }
+  await say(0, hellos);
 
   let last = 0;
   let failures = 0;
@@ -138,12 +147,14 @@ export async function live({ github, core }) {
     try { batch = await desk(); failures = 0; } catch (err) { if (++failures === 5) core.warning(`the desk can't be read: ${err.message}`); await sleep(3000); continue; }
     if (batch.run !== process.env.GITHUB_RUN_ID || batch.n <= last) continue;
     last = batch.n;
+    const chat = chats[batch.chat];
+    const { cam } = chat;
     const results = [];
     cam.look(true);
     for (const { tool, args, pause = 0 } of batch.calls ?? []) {
       const start = Date.now();
       const r = await chat.call(tool, args ?? {});
-      note({ n: last, tool, args, start, end: Date.now(), isError: !!r.isError, text: (r.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('\n') });
+      note({ n: last, chat: batch.chat, tool, args, start, end: Date.now(), isError: !!r.isError, text: (r.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('\n') });
       results.push({ tool, ms: Date.now() - start, isError: !!r.isError, content: r.content });
       if (pause) await sleep(pause);
     }
@@ -154,68 +165,10 @@ export async function live({ github, core }) {
     core.info(`${last}: ${results.map((r) => `${r.tool}${r.isError ? ' (error)' : ''} ${r.ms} ms`).join(', ')}; ${cam.count()} pictures`);
     if (batch.end) break;
   }
-  cam.stop();
-
-  // What the person sees, with the finished work on the computer: the console's page, then the desktop app's window.
-  try { await after(chat, /cmp_\w+/.exec(JSON.stringify(hello))[0]); } catch (err) { core.warning(`after: ${err.stack}`); }
-  chat.child.kill();
-}
-
-async function after(chat, computer) {
-  const rec = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8'));
-  const { chromium } = await import('playwright-core');
-  const chrome = await chromium.launch({ channel: 'chrome' });
-  const page = await chrome.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  await page.goto(`${rec.url}/#token=${rec.token}&panel=home`);
-  await sleep(5000);
-  await page.screenshot({ path: join(out, 'home.png') });
-  await page.getByRole('article').first().getByRole('button', { name: 'Open', exact: true }).click({ timeout: 8000 }).catch(() => {});
-  await sleep(4000);
-  await page.screenshot({ path: join(out, 'computer.png') });
-  await chrome.close();
-
-  const display = ':99';
-  const helpers = [spawn('Xvfb', [display, '-screen', '0', '2560x1600x24', '-nolisten', 'tcp'], { stdio: 'ignore' })];
-  await sleep(1500);
-  helpers.push(spawn('xcompmgr', ['-d', display], { stdio: 'ignore' }));
-  const app = spawn(join(root, 'apps/desktop/node_modules/.bin/electron'), ['--force-device-scale-factor=2', join(root, 'apps/desktop')], { env: { ...env, DISPLAY: display, HUSK_DESKTOP_SMOKE: 'live', HUSK_DESKTOP_SHOTS: out, ELECTRON_DISABLE_SANDBOX: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
-  let said = '';
-  app.stdout.on('data', (c) => { said += c; process.stdout.write(c); });
-  // The app opens the window when it hears a chat's call, so the chat keeps looking at its page.
-  let over = false;
-  app.on('exit', () => { over = true; });
-  for (const end = Date.now() + 120_000; !over && Date.now() < end; await sleep(1500)) await Promise.race([chat.call('browser_snapshot', { computer }), sleep(4000)]); // the app's test ends by stopping Husk, which leaves a call unanswered
-  app.kill();
-  for (const h of helpers) h.kill();
-}
-
-/** The finished game again, on a new computer, played to the end by a script: only for the picture of the window. */
-export async function again({ core }) {
-  const chat = husk();
-  await chat.open();
-  let computer = 'new';
-  const call = async (tool, args) => {
-    const r = await chat.call(tool, { computer, ...args });
-    const said = (r.content ?? []).map((c) => c.text ?? '').join('\n');
-    if (r.isError) throw new Error(`${tool}: ${said}`);
-    if (computer === 'new') computer = /cmp_\w+/.exec(said)[0];
-    return said;
-  };
-  try {
-  const here = join(root, 'scripts/film/shoal-mates');
-  for (const f of readdirSync(here)) await call('shell', { command: `mkdir -p /work/shoal-mates && echo ${readFileSync(join(here, f)).toString('base64')} | base64 -d > /work/shoal-mates/${f}` });
-  await call('shell', { command: 'cd /work/shoal-mates && (nohup python3 -m http.server 8000 >/tmp/server.log 2>&1 &) ; sleep 1; ls' });
-  await call('browser_goto', { url: 'http://localhost:8000/' });
-  const refs = [...(await call('browser_snapshot', {})).matchAll(/(e\d+)\s+button "Card (\d+),/g)].map((m) => m[1]);
-  const pick = async (i) => new RegExp(`"Card ${i + 1}, (?!face down)([a-z]+)`).exec(await call('browser_click', { ref: refs[i] }))?.[1];
-  const seen = new Map();
-  for (let i = 0; i < refs.length; i++) seen.set(i, await pick(i));
-  await sleep(1500);
-  for (const [i, animal] of seen) for (const [j, other] of seen) if (i < j && animal === other) { await pick(i); await pick(j); await sleep(300); }
-  await sleep(2500);
-  const end = await call('browser_snapshot', {});
-  core.info(end);
-  if (!/You found them all/.test(end)) throw new Error('the game is not finished');
-  await after(chat, computer);
-  } finally { chat.child.kill(); }
+  // Everything the jobs made, exactly as it is on each computer.
+  for (const [name, { container, cam, child }] of Object.entries(chats)) {
+    cam.stop();
+    spawnSync('docker', ['cp', `${container}:/work`, join(out, name)], { stdio: 'inherit' });
+    child.kill();
+  }
 }
