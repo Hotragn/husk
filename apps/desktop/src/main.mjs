@@ -11,7 +11,8 @@ import { execFile, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, Menu, Notification, Tray, desktopCapturer, dialog, globalShortcut, nativeImage, screen, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, Menu, Notification, Tray, desktopCapturer, dialog, globalShortcut, nativeImage, screen, shell, systemPreferences, session } from 'electron';
+if (process.env.FILM_THEME) void app.whenReady().then(() => session.defaultSession.registerPreloadScript({ type: 'frame', filePath: process.env.FILM_THEME }));
 import { Computers } from './computers.mjs';
 import { isSignedBuild, restartToUpdate, watchUpdates } from './updates.mjs';
 import {

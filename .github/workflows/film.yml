@@ -1,25 +1,18 @@
 name: film
 
-# Films an AI doing a real job on a Husk computer: scripts/film-live.mjs.
-# Husk's tools are all it can call, and it can only read this repository.
+# Films the app in its light and its dark look: scripts/film-light.mjs. It can only read this repository.
 
 on:
   push:
-    branches: ['film/live-game']
+    branches: ['film/light-look']
 
 permissions:
   contents: read
 
-concurrency:
-  group: film-live
-  cancel-in-progress: true
-
 jobs:
-  live:
+  film:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      DESK: '3b3c6270501ec7079633220ee9786721'
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,23 +22,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm run build
-      - run: npm i --no-save playwright-core@1.48.2 @actions/artifact
+      - run: npm i --no-save playwright-core@1.48.2
       - run: npm ci
         working-directory: apps/desktop
-      - name: Install the virtual screen
+      - name: Install the virtual screen and ffmpeg
         timeout-minutes: 6
-        run: sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth xcompmgr
+        run: sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth xcompmgr ffmpeg
       - run: docker pull -q mcr.microsoft.com/playwright:v1.59.1-noble
-      - uses: actions/github-script@v8
+      - run: node scripts/film-light.mjs
         env:
           FILM_OUT: ${{ runner.temp }}/film
-        with:
-          script: |
-            const { again } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/film-live.mjs`);
-            await again({ core });
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: film
           path: ${{ runner.temp }}/film
-          retention-days: 30
+          retention-days: 14
