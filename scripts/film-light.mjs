@@ -85,27 +85,36 @@ async function takeOver(chrome, theme, width, height) {
   const page = await context.newPage();
   await call('browser_goto', { url: 'https://github.com/login' });
   await page.goto(`${rec.url}/#token=${rec.token}&panel=home`);
-  await page.getByRole('article').first().getByRole('button', { name: 'Open', exact: true }).click();
+  await page.getByRole('article').first().getByRole('button', { name: /^Open / }).click();
+  const free = page.getByText('The chat is in control').first();
+  await free.waitFor({ timeout: 30_000 });
+  await page.locator('.screen img').first().waitFor({ timeout: 30_000 });
   await sleep(2500);
-  const hand = call('hand_off', { reason: 'Sign in to GitHub' }).catch((e) => String(e));
-  const button = page.getByRole('button', { name: 'Take over', exact: true }).first();
-  await button.waitFor({ timeout: 30_000 });
-  await sleep(1500);
-  await page.screenshot({ path: join(out, `${name}-waiting.png`) });
 
   const dir = mkdtempSync(join(tmpdir(), 'f-'));
   const at = [];
   let on = true;
   const rolling = (async () => { while (on) { const t = Date.now(); try { writeFileSync(join(dir, `${at.length}.jpg`), await page.screenshot({ type: 'jpeg', quality: 94 })); at.push(Date.now()); } catch { /* between pages */ } await sleep(Math.max(0, 70 - (Date.now() - t))); } })();
-  await sleep(1800);
-  await button.click();
-  await sleep(1800);
-  const keys = page.locator('input[aria-label="Type into the page"]');
-  if (await keys.count()) { await keys.focus(); await page.keyboard.type('your-name', { delay: 170 }); } else console.log('! nowhere to type');
+  const mark = (what) => console.log(name, what, 'at frame', at.length);
+  await sleep(1600);
+  // the AI meets a sign-in and asks for the person
+  const hand = call('hand_off', { reason: 'Sign in to GitHub' }).catch((e) => String(e));
+  const done = page.getByRole('button', { name: 'Done', exact: true });
+  await done.waitFor({ timeout: 30_000 });
+  mark('asked');
+  await page.screenshot({ path: join(out, `${name}-waiting.png`) });
+  await sleep(1700);
+  await page.locator('input[aria-label="Type into the page"]').focus();
+  await page.keyboard.type('your-name', { delay: 170 });
+  mark('typed');
   await sleep(1400);
   await page.screenshot({ path: join(out, `${name}-typed.png`) });
-  await page.getByRole('button', { name: /^(Done|Give back)$/ }).first().click();
-  await sleep(2600);
+  await done.click();
+  await sleep(900);
+  await page.getByRole('button', { name: /^Yes, hand back/ }).click();
+  await free.waitFor({ timeout: 30_000 });
+  mark('back');
+  await sleep(2400);
   on = false;
   await rolling;
   await page.screenshot({ path: join(out, `${name}-after.png`) });
@@ -117,8 +126,8 @@ async function takeOver(chrome, theme, width, height) {
 
 const steps = [];
 const chrome = await chromium.launch({ channel: 'chrome' });
-for (const theme of ['light', 'dark']) for (const [w, h] of [[1280, 860], [1000, 720]]) steps.push([`take over ${theme} ${w}`, () => takeOver(chrome, theme, w, h)]);
-for (const theme of ['light', 'dark']) steps.push([`desktop ${theme}`, () => desktop(theme)]);
+for (const theme of ['light', 'dark']) steps.push([`take over ${theme}`, () => takeOver(chrome, theme, 1280, 860)]);
+if (process.env.FILM_DESKTOP) for (const theme of ['light', 'dark']) steps.push([`desktop ${theme}`, () => desktop(theme)]);
 for (const [name, run] of steps) { try { await run(); } catch (err) { console.error(`! ${name}:`, err.stack); process.exitCode = 1; } }
 await chrome.close();
 child.kill();
