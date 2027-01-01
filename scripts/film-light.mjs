@@ -39,11 +39,21 @@ const call = async (name, args = {}) => {
 await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-code', version: '1' } });
 send({ method: 'notifications/initialized' });
 
+// the work that leads up to the sign-in: one line changed in a real project, and its tests run (github.com/plurals/pluralize, MIT)
+await call('shell', { command: 'git clone --depth 1 https://github.com/plurals/pluralize' });
+await call('shell', { command: 'npm install --prefix pluralize --cache /tmp/npm --no-audit --no-fund' });
+await call('edit_file', { path: 'pluralize/pluralize.js', old_string: "    [/m[ae]n$/i, 'men'],\n", new_string: "    [/m[ae]n$/i, 'men'],\n    [/\\b(cai|ger|otto|ro|sha|talis)man$/i, '$1mans'],\n" });
+const tests = await call('shell', { command: 'npm run test-spec --prefix pluralize' });
+if (!/5239 passing/.test(tests)) throw new Error(`the tests: ${tests.slice(-400)}`);
+await call('shell', { command: 'git -C pluralize diff pluralize.js' });
+
 // the game Claude made, back on a computer and played to the end
-const here = join(root, 'scripts/film/shoal-mates');
-await call('shell', { command: 'mkdir -p /work/shoal-mates' });
-for (const f of readdirSync(here)) await call('shell', { command: `echo ${readFileSync(join(here, f)).toString('base64')} | base64 -d > /work/shoal-mates/${f}` });
-await call('shell', { command: 'cd /work/shoal-mates && (nohup python3 -m http.server 8000 >/tmp/server.log 2>&1 &) ; sleep 1; ls' });
+const bring = async () => {
+  const here = join(root, 'scripts/film/shoal-mates');
+  await call('shell', { command: 'mkdir -p /work/shoal-mates' });
+  for (const f of readdirSync(here)) await call('shell', { command: `echo ${readFileSync(join(here, f)).toString('base64')} | base64 -d > /work/shoal-mates/${f}` });
+  await call('shell', { command: 'cd /work/shoal-mates && (nohup python3 -m http.server 8000 >/tmp/server.log 2>&1 &) ; sleep 1; ls' });
+};
 const play = async () => {
   await call('browser_goto', { url: 'http://localhost:8000/' });
   const refs = [...(await call('browser_snapshot')).matchAll(/(e\d+)\s+button "Card (\d+),/g)].map((m) => m[1]);
@@ -59,6 +69,7 @@ const rec = JSON.parse(readFileSync(join(home, 'daemon.json'), 'utf8'));
 
 /** The desktop app's own window, in one look. FILM_THEME is read by the line this branch adds to the app's main.mjs. */
 async function desktop(theme) {
+  await bring();
   await play();
   const display = ':99';
   const shots = join(out, `desktop-${theme}`);
@@ -98,7 +109,7 @@ async function takeOver(chrome, theme, width, height) {
   const mark = (what) => console.log(name, what, 'at frame', at.length);
   await sleep(1600);
   // the AI meets a sign-in and asks for the person
-  const hand = call('hand_off', { reason: 'Sign in to GitHub' }).catch((e) => String(e));
+  const hand = call('hand_off', { reason: 'Sign in to GitHub, so I can send this fix' }).catch((e) => String(e));
   const done = page.getByRole('button', { name: 'Done', exact: true });
   await done.waitFor({ timeout: 30_000 });
   mark('asked');
