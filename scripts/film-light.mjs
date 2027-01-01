@@ -28,10 +28,12 @@ child.stdout.on('data', (c) => {
 });
 const send = (m) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
 const ask = (method, params) => new Promise((r) => { const id = next++; waiting.set(id, r); send({ id, method, params }); });
+let computer = 'new';
 const call = async (name, args = {}) => {
-  const { result: r, error } = await ask('tools/call', { name, arguments: args });
+  const { result: r, error } = await ask('tools/call', { name, arguments: { computer, ...args } });
   const said = (r?.content ?? []).map((c) => c.text ?? '').join('\n');
   if (error || r.isError) throw new Error(`${name}: ${said || JSON.stringify(error)}`);
+  if (computer === 'new') computer = /cmp_[A-Za-z0-9]+/.exec(said)[0]; // the first answer says which computer this chat got
   return said;
 };
 await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-code', version: '1' } });
