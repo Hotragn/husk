@@ -127,7 +127,7 @@ export async function live({ github, core }) {
   const running = () => spawnSync('docker', ['ps', '--format', '{{.ID}}'], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean);
   const chats = {};
   const hellos = [];
-  for (const name of ['shop']) {
+  for (const name of ['words']) {
     const before = running();
     const chat = husk();
     const server = await chat.open();
@@ -139,6 +139,14 @@ export async function live({ github, core }) {
     hellos.push({ tool: name, server, tools, container, ...hello });
   }
   await say(0, hellos);
+
+  // The published husk command on this machine, to try what the docs say about a chat's computer. It is not part of a job's film or log.
+  const cli = (args) => {
+    const r = spawnSync('npx', ['-y', '@husk-ai/cli', ...args], { env, cwd: home, encoding: 'utf8' });
+    const text = `$ husk ${args.join(' ')}\n${r.stdout}${r.stderr}(exit ${r.status}) ${readdirSync(home).join(' ')}`;
+    appendFileSync(join(out, 'cli.txt'), `${text}\n\n`);
+    return { isError: r.status !== 0, content: [{ type: 'text', text }] };
+  };
 
   let last = 0;
   let failures = 0;
@@ -153,6 +161,7 @@ export async function live({ github, core }) {
     cam.look(true);
     for (const { tool, args, pause = 0 } of batch.calls ?? []) {
       const start = Date.now();
+      if (tool === 'cli') { results.push({ tool, ms: 0, ...cli(args) }); continue; }
       const r = await chat.call(tool, args ?? {});
       note({ n: last, chat: batch.chat, tool, args, start, end: Date.now(), isError: !!r.isError, text: (r.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('\n') });
       results.push({ tool, ms: Date.now() - start, isError: !!r.isError, content: r.content });
